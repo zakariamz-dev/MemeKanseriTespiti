@@ -1,19 +1,26 @@
-# 🩺 Système de Diagnostic Précoce du Cancer du Sein (Edge AI)
+# Detection du Cancer du Sein (CBIS-DDSM) - Benchmark Edge AI, Quantification ONNX INT8 et Grad-CAM
 
-Système intelligent et embarquable de classification d'imagerie médicale (échographies et mammographies) basé sur une architecture **ResNet-18** avec **Transfer Learning**, optimisé pour l'inférence ultra-rapide sur la périphérie (**Edge AI** via ONNX Runtime).
+Pipeline modulaire d'apprentissage profond en PyTorch et ONNX Runtime pour la classification binaire (`benign` vs `malignant`) d'images mammographiques issues du jeu de donnees **CBIS-DDSM** (*Curated Breast Imaging Subset of DDSM*), avec analyse comparative des compromis Edge AI (precision clinique, taille disque et latence CPU) et explicabilite visuelle **Grad-CAM**.
+
+- **Auteur :** ZAKARIA KALILE MAHAMAT (Etudiant en Master en Genie Informatique)
+- **Encadrement :** Doc. Dr. Ozkan INIK (Tokat Gaziosmanpasa Universitesi)
+
 ---
 
-## 🏗️ Architecture du Projet
+## Structure du projet
 
-Le projet adopte une architecture logicielle centralisée et épurée de niveau ingénieur :
 ```text
-├── checkpoints/              # Poids PyTorch (.pth) et modèle optimisé ONNX (.onnx)
-├── data/                     # Jeux de données d'entraînement et de test
-│   ├── train/                # Dossier des images d'entraînement (benign, malignant)
-│   └── test/                 # Dossier des images de test
-├── venv/                     # Environnement virtuel Python
-├── main.py                   # Script maître unique (CLI) pour tout le pipeline
-├── app.py                    # Interface web interactive (Streamlit)
-├── gesture_detection.py      # Scanner vidéo interactif en temps réel (OpenCV / PyTorch)
-├── requirements.txt          # Dépendances du projet
-└── README.md                 # Documentation technique
+Meme Kanseri Tespiti/
+├── data/
+│   ├── train/              # Images d'entrainement (benign / malignant)
+│   ├── val/                # Partition de validation stratifiee (15 %)
+│   └── test/               # Partition d'evaluation independante
+├── src/
+│   ├── __init__.py
+│   └── inference.py        # Pretraitement, fabrique de modeles, GradCAMExplainer, EdgeClassifier
+├── checkpoints/            # Poids .pth, modeles .onnx / _int8.onnx, metriques et cartes Grad-CAM
+├── main.py                 # Interface CLI (prepare-split, train, export, quantize, eval, gradcam, benchmark)
+├── app.py                  # Interface web interactive Streamlit
+├── gesture_detection.py    # Module de controle gestuel OpenCV
+├── run_pipeline.ps1        # Script d'automatisation PowerShell de bout en bout
+└── requirements.txt        # Dependances Python du projet

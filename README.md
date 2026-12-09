@@ -3,7 +3,7 @@
 Pipeline modulaire d'apprentissage profond en PyTorch et ONNX Runtime pour la classification binaire (`benign` vs `malignant`) d'images mammographiques issues du jeu de donnees **CBIS-DDSM** (*Curated Breast Imaging Subset of DDSM*), avec analyse comparative des compromis Edge AI (precision clinique, taille disque et latence CPU) et explicabilite visuelle **Grad-CAM**.
 
 - **Auteur :** ZAKARIA KALILE MAHAMAT (Etudiant en Master en Genie Informatique)
-- **Encadrement :** Doc. Dr. Ozkan INIK (Tokat Gaziosmanpasa Universitesi)
+- **Encadrement :** Doç. Dr.Özkan İNİK (Tokat Gaziosmanpasa Universitesi)
 
 ---
 

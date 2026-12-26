@@ -2,442 +2,307 @@
 
 ## Détection du cancer du sein à l'aide du Deep Learning et d'ONNX
 
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-EE4C2C?logo=pytorch&logoColor=white)
+![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-CPU%20Inference-005CED)
+![Models](https://img.shields.io/badge/Models-4%20CNN%20Architectures-8A2BE2)
+![Quantization](https://img.shields.io/badge/Quantization-FP32%20%7C%20INT8%20PTQ-orange)
+![Status](https://img.shields.io/badge/Status-Academic%20Benchmark-success)
+
+---
+
+## Table of Contents | Sommaire
+
+1. [Project Overview | Présentation du projet](#1-project-overview--présentation-du-projet)
+2. [Pipeline Architecture | Architecture du pipeline](#2-pipeline-architecture--architecture-du-pipeline)
+3. [Dataset | Jeu de données](#3-dataset--jeu-de-données)
+4. [Evaluated Architectures | Architectures évaluées](#4-evaluated-architectures--architectures-évaluées)
+5. [Experimental Results & Graphs | Résultats expérimentaux et graphiques](#5-experimental-results--graphs--résultats-expérimentaux-et-graphiques)
+   - [5.1 Global Benchmark Table | Tableau comparatif global](#51-global-benchmark-table--tableau-comparatif-global)
+   - [5.2 Per-Class Detailed Metrics | Métriques détaillées par classe](#52-per-class-detailed-metrics--métriques-détaillées-par-classe)
+   - [5.3 Confusion Matrix Breakdown | Détail des matrices de confusion](#53-confusion-matrix-breakdown--détail-des-matrices-de-confusion)
+   - [5.4 Interactive GitHub Graphs (Mermaid) | Graphiques interactifs](#54-interactive-github-graphs-mermaid--graphiques-interactifs)
+   - [5.5 Static INT8 (PTQ) Impact | Impact de la quantification INT8](#55-static-int8-ptq-impact--impact-de-la-quantification-int8)
+   - [5.6 Probability Audit (`MobileNetV3-Small INT8`) | Audit des probabilités](#56-probability-audit-mobilenetv3-small-int8--audit-des-probabilités)
+6. [Project Visualizations | Visualisations du projet](#6-project-visualizations--visualisations-du-projet)
+7. [Project Structure | Structure du projet](#7-project-structure--structure-du-projet)
+8. [Installation & Execution | Installation et exécution](#8-installation--execution--installation-et-exécution)
+9. [Research Scope and Limitations | Portée et limites de la recherche](#9-research-scope-and-limitations--portée-et-limites-de-la-recherche)
+10. [Author and Academic Context | Auteur et contexte académique](#10-author-and-academic-context--auteur-et-contexte-académique)
+
 ---
 
 ## 1. Project Overview | Présentation du projet
 
 ### English
 
-This academic project focuses on binary breast cancer classification (`benign` vs. `malignant`) using deep learning techniques and ONNX Runtime deployment on CPU.
+This academic project focuses on binary breast cancer classification (`benign` vs. `malignant`) using deep learning techniques and **ONNX Runtime** deployment on CPU.
 
-The main objective is to evaluate and compare four Convolutional Neural Network (CNN) architectures—**ResNet18**, **MobileNetV3-Small**, **EfficientNet-B0**, and **GoogLeNet**—in both standard **FP32** precision and static post-training quantized (**INT8 PTQ**) formats.
-
-The comparative evaluation considers classification performance (ROC-AUC, Accuracy, Macro F1, Sensitivity, Specificity), model storage size (MB), and single-image CPU inference latency (ms).
-
-Additionally, **Grad-CAM** (Gradient-weighted Class Activation Mapping) is used to visualize image regions contributing to the model's predictions and provide an interpretability component.
+Four Convolutional Neural Network (CNN) architectures—**ResNet18**, **MobileNetV3-Small**, **EfficientNet-B0**, and **GoogLeNet**—are evaluated in both **FP32** and static post-training quantized (**INT8 PTQ**) modes across classification performance, model size (MB), and single-image CPU inference latency (ms). Additionally, **Grad-CAM** (Gradient-weighted Class Activation Mapping) is used to provide visual explainability.
 
 ### Français
 
-Ce projet académique porte sur la classification binaire du cancer du sein (`benign` vs. `malignant`) à l'aide de techniques de Deep Learning et d'un déploiement ONNX Runtime sur CPU.
+Ce projet académique porte sur la classification binaire du cancer du sein (`benign` vs. `malignant`) à l'aide du Deep Learning et d'un déploiement **ONNX Runtime** sur CPU.
 
-L'objectif principal est d'évaluer et de comparer quatre architectures de réseaux de neurones convolutifs (CNN) — **ResNet18**, **MobileNetV3-Small**, **EfficientNet-B0** et **GoogLeNet** — en précision standard **FP32** ainsi qu'en version quantifiée statiquement après entraînement (**INT8 PTQ**).
-
-L'évaluation comparative prend en compte les performances de classification (ROC-AUC, Accuracy, F1 macro, Sensibilité, Spécificité), la taille de stockage des modèles (MB) et le temps d'inférence CPU par image (ms).
-
-En complément, la méthode **Grad-CAM** (Gradient-weighted Class Activation Mapping) est utilisée pour visualiser les régions des images contribuant aux prédictions du modèle et apporter une dimension interprétable à l'étude.
+Quatre architectures CNN — **ResNet18**, **MobileNetV3-Small**, **EfficientNet-B0** et **GoogLeNet** — sont évaluées en précision **FP32** et en quantification statique après entraînement (**INT8 PTQ**) selon les performances de classification, la taille mémoire (MB) et la latence d'inférence CPU par image (ms). En complément, **Grad-CAM** est utilisé pour l'explicabilité visuelle des prédictions.
 
 ---
 
-## 2. Dataset | Jeu de données
+## 2. Pipeline Architecture | Architecture du pipeline
 
-### English
-
-The dataset is organized into `train`, `val`, and `test` splits divided into two classes:
-
-- `benign` (negative class)
-- `malignant` (positive class)
-
-All final benchmark metrics reported in this repository were evaluated on the independent `data/test` directory containing **415 images**:
-
-- **Benign:** 243 images (58.55%)
-- **Malignant:** 172 images (41.45%)
-- **Total:** 415 images (100.00%)
-
-Dataset directory structure:
-
-```text
-data/
-├── train/
-│   ├── benign/
-│   └── malignant/
-├── val/
-│   ├── benign/
-│   └── malignant/
-└── test/
-    ├── benign/       (243 images)
-    └── malignant/    (172 images)
+```mermaid
+flowchart LR
+    A[data/train & data/val] --> B[Training PyTorch<br/>Phase 1: Warmup<br/>Phase 2: Finetune]
+    B --> C[Checkpoint .pth]
+    C --> D[ONNX Export<br/>FP32]
+    D --> E[Static PTQ Quantization<br/>INT8]
+    D --> F[Evaluation & Benchmark<br/>data/test N = 415]
+    E --> F
+    C --> G[Grad-CAM<br/>Explainable AI]
+    F --> H[JSON Reports,<br/>Confusion Matrices & Figures]
 ```
-
-### Français
-
-Le jeu de données est organisé en trois ensembles (`train`, `val` et `test`) répartis en deux classes :
-
-- `benign` (classe négative : tumeur bénigne)
-- `malignant` (classe positive : tumeur maligne)
-
-Toutes les métriques finales présentées dans ce dépôt ont été mesurées sur le répertoire indépendant `data/test` contenant **415 images** :
-
-- **Benign :** 243 images (58,55 %)
-- **Malignant :** 172 images (41,45 %)
-- **Total :** 415 images (100,00 %)
 
 ---
 
-## 3. Project Structure | Structure du projet
+## 3. Dataset | Jeu de données
 
-The repository is organized around a unified CLI entry point (`main.py`), exported ONNX models, evaluation summaries, confusion matrices, and Grad-CAM visualizations.
+The independent evaluation set (`data/test`) contains **415 images** divided into two classes. All metrics reported in this README are computed on this exact test split (`224 × 224` RGB input).
 
-Le dépôt est organisé autour d'un script principal (`main.py`), des modèles ONNX exportés, des résumés d'évaluation JSON, des matrices de confusion et des visualisations Grad-CAM.
+| Class / Classe | Role / Rôle | Image Count (`support`) | Share (%) |
+|---|---|---:|---:|
+| **`benign`** | Negative class (Tumeur bénigne) | **243** | **58.55%** |
+| **`malignant`** | Positive class (Tumeur maligne) | **172** | **41.45%** |
+| **Total** | Independent test set (`data/test`) | **415** | **100.00%** |
 
-```text
-Meme Kanseri Tespiti/
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── main.py
-│
-├── DATA DIRECTORY (excluded from Git)
-│   └── data/
-│       ├── train/
-│       ├── val/
-│       └── test/
-│
-├── CHECKPOINTS & VISUALIZATIONS
-│   └── checkpoints/
-│       ├── gradcam_demo_benign.png
-│       ├── gradcam_demo_malignant.png
-│       └── gradcam_resnet18.png
-│
-├── EXPORTED ONNX MODELS (excluded from Git if large)
-│   ├── resnet18.onnx
-│   ├── resnet18_int8.onnx
-│   ├── mobilenet_v3_small.onnx
-│   ├── mobilenet_v3_small_int8.onnx
-│   ├── efficientnet_b0.onnx
-│   └── googlenet.onnx
-│
-└── EVALUATION OUTPUTS
-    ├── eval_summary_resnet18_resnet18.json
-    ├── eval_summary_resnet18_int8_resnet18.json
-    ├── eval_summary_mobilenet_v3_small_mobilenet_v3_small.json
-    ├── eval_summary_mobilenet_v3_small_int8_mobilenet_v3_small.json
-    ├── eval_summary_efficientnet_b0_efficientnet_b0.json
-    ├── eval_summary_googlenet_googlenet.json
-    ├── confusion_matrix_resnet18_resnet18.png
-    ├── confusion_matrix_resnet18_int8_resnet18.png
-    ├── confusion_matrix_mobilenet_v3_small_mobilenet_v3_small.png
-    ├── confusion_matrix_mobilenet_v3_small_int8_mobilenet_v3_small.png
-    ├── confusion_matrix_efficientnet_b0_efficientnet_b0.png
-    └── confusion_matrix_googlenet_googlenet.png
+```mermaid
+pie showData
+    title Distribution des classes dans data/test (N = 415)
+    "Benign (243 - 58.55%)" : 243
+    "Malignant (172 - 41.45%)" : 172
 ```
 
-### Main Components | Principaux composants
+---
 
-| Component | Description |
+## 4. Evaluated Architectures | Architectures évaluées
+
+| Architecture | Core Design Principle | Main Strength | Observed Limitation / Risk |
+|---|---|---|---|
+| **ResNet18** | Residual skip connections | Stable gradient flow & most balanced accuracy/F1 | Largest FP32 file size (`85.25 MB`) |
+| **MobileNetV3-Small** | Depthwise separable conv + SE blocks + Hardswish | Fastest CPU inference (`1.59 ms`) & highest ROC-AUC (`0.6677`) | Sensitive to PTQ INT8 (Hardswish/SE collapse) |
+| **EfficientNet-B0** | Compound scaling & MBConv blocks | Compact (`15.83 MB`) with balanced scores | Slower than MobileNetV3-Small on CPU (`5.55 ms`) |
+| **GoogLeNet** | Parallel Inception modules | Multi-scale feature extraction | Did not converge on this binary split (`AUC = 0.4417`) |
+
+---
+
+## 5. Experimental Results & Graphs | Résultats expérimentaux et graphiques
+
+### 5.1 Global Benchmark Table | Tableau comparatif global
+
+All 6 configurations evaluated on `data/test` (`N = 415`, `batch size = 1`, ONNX Runtime CPU):
+
+| Model | Mode | Threshold | Size (MB) | CPU Latency (ms) | ROC-AUC | Accuracy | Sensitivity (`mal.`) | Specificity (`ben.`) | F1 (`mal.`) | Macro F1 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **ResNet18** | FP32 | 0.50 | 85.25 | 7.70 | 0.6661 | **0.6096** | 0.6860 | 0.5556 | 0.5930 | **0.6090** |
+| **MobileNetV3-Small** | FP32 | 0.36 | **11.58** | **1.59** | **0.6677** | 0.5253 | **0.9302** | 0.2387 | **0.6190** | 0.4948 |
+| **EfficientNet-B0** | FP32 | 0.50 | 15.83 | 5.55 | 0.6436 | 0.5904 | 0.6919 | 0.5185 | 0.5833 | 0.5902 |
+| **ResNet18** | INT8 | 0.50 | 10.69 | 128.52 | 0.5640 | 0.5880 | 0.3721 | **0.7407** | 0.4281 | 0.5530 |
+| **MobileNetV3-Small** | INT8 | 0.36 | 1.58 | 8.91 | 0.4531 | 0.4145 | 1.0000 | 0.0000 | 0.5860 | 0.2930 |
+| **GoogLeNet** | FP32 | 0.50 | 42.71 | 7.43 | 0.4417 | 0.4145 | 1.0000 | 0.0000 | 0.5860 | 0.2930 |
+
+### 5.2 Per-Class Detailed Metrics | Métriques détaillées par classe
+
+| Model (Mode, Threshold) | Class / Average | Precision | Recall | F1-Score | Support |
+|---|---|---:|---:|---:|---:|
+| **ResNet18** (`FP32`, `0.50`) | `benign` | 0.7143 | 0.5556 | 0.6250 | 243 |
+| | `malignant` | 0.5221 | 0.6860 | 0.5930 | 172 |
+| | *macro avg* | 0.6182 | 0.6208 | **0.6090** | 415 |
+| | *weighted avg* | 0.6346 | 0.6096 | 0.6117 | 415 |
+| **MobileNetV3-Small** (`FP32`, `0.36`) | `benign` | 0.8286 | 0.2387 | 0.3706 | 243 |
+| | `malignant` | 0.4638 | **0.9302** | **0.6190** | 172 |
+| | *macro avg* | 0.6462 | 0.5845 | 0.4948 | 415 |
+| | *weighted avg* | 0.6774 | 0.5253 | 0.4735 | 415 |
+| **EfficientNet-B0** (`FP32`, `0.50`) | `benign` | 0.7039 | 0.5185 | 0.5972 | 243 |
+| | `malignant` | 0.5042 | 0.6919 | 0.5833 | 172 |
+| | *macro avg* | 0.6041 | 0.6052 | 0.5902 | 415 |
+| | *weighted avg* | 0.6212 | 0.5904 | 0.5914 | 415 |
+| **ResNet18** (`INT8`, `0.50`) | `benign` | 0.6250 | **0.7407** | 0.6780 | 243 |
+| | `malignant` | 0.5039 | 0.3721 | 0.4281 | 172 |
+| | *macro avg* | 0.5645 | 0.5564 | 0.5530 | 415 |
+| | *weighted avg* | 0.5748 | 0.5880 | 0.5744 | 415 |
+| **MobileNetV3-Small** (`INT8`, `0.36`) | `benign` | 0.0000 | 0.0000 | 0.0000 | 243 |
+| | `malignant` | 0.4145 | 1.0000 | 0.5860 | 172 |
+| | *macro avg* | 0.2072 | 0.5000 | 0.2930 | 415 |
+| **GoogLeNet** (`FP32`, `0.50`) | `benign` | 0.0000 | 0.0000 | 0.0000 | 243 |
+| | `malignant` | 0.4145 | 1.0000 | 0.5860 | 172 |
+| | *macro avg* | 0.2072 | 0.5000 | 0.2930 | 415 |
+
+### 5.3 Confusion Matrix Breakdown | Détail des matrices de confusion
+
+| Model | Mode | Threshold | TN (`ben→ben`) | FP (`ben→mal`) | FN (`mal→ben`) | TP (`mal→mal`) | Total |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **ResNet18** | FP32 | 0.50 | 135 | 108 | 54 | 118 | 415 |
+| **MobileNetV3-Small** | FP32 | 0.36 | 58 | 185 | **12** | **160** | 415 |
+| **EfficientNet-B0** | FP32 | 0.50 | 126 | 117 | 53 | 119 | 415 |
+| **ResNet18** | INT8 | 0.50 | **180** | **63** | 108 | 64 | 415 |
+| **MobileNetV3-Small** | INT8 | 0.36 | 0 | 243 | 0 | 172 | 415 |
+| **GoogLeNet** | FP32 | 0.50 | 0 | 243 | 0 | 172 | 415 |
+
+### 5.4 Interactive GitHub Graphs (Mermaid) | Graphiques interactifs
+
+#### ROC-AUC Comparison (malignant)
+
+```mermaid
+xychart-beta
+    title "ROC-AUC (malignant) sur data/test (N = 415)"
+    x-axis ["MobileNetV3 FP32", "ResNet18 FP32", "EfficientNet-B0 FP32", "ResNet18 INT8", "MobileNetV3 INT8", "GoogLeNet FP32"]
+    y-axis "Score ROC-AUC" 0.3 --> 0.8
+    bar [0.6677, 0.6661, 0.6436, 0.5640, 0.4531, 0.4417]
+```
+
+#### Accuracy vs Macro F1
+
+```mermaid
+xychart-beta
+    title "Accuracy (barres) vs Macro F1 (courbe) sur data/test"
+    x-axis ["ResNet18 FP32", "EfficientNet-B0", "ResNet18 INT8", "MobileNetV3 FP32", "MobileNetV3 INT8", "GoogLeNet FP32"]
+    y-axis "Score" 0.2 --> 0.7
+    bar [0.6096, 0.5904, 0.5880, 0.5253, 0.4145, 0.4145]
+    line [0.6090, 0.5902, 0.5530, 0.4948, 0.2930, 0.2930]
+```
+
+#### Sensitivity (`malignant` Recall) vs Specificity (`benign` Recall)
+
+```mermaid
+xychart-beta
+    title "Sensibilité (barres) vs Spécificité (courbe)"
+    x-axis ["MobileNetV3 FP32", "ResNet18 FP32", "EfficientNet-B0", "ResNet18 INT8", "MobileNetV3 INT8", "GoogLeNet FP32"]
+    y-axis "Taux" 0.0 --> 1.05
+    bar [0.9302, 0.6860, 0.6919, 0.3721, 1.0000, 1.0000]
+    line [0.2387, 0.5556, 0.5185, 0.7407, 0.0000, 0.0000]
+```
+
+#### Model Size (MB) Comparison
+
+```mermaid
+xychart-beta
+    title "Taille des modèles ONNX (MB)"
+    x-axis ["MobileNetV3 INT8", "ResNet18 INT8", "MobileNetV3 FP32", "EfficientNet-B0 FP32", "GoogLeNet FP32", "ResNet18 FP32"]
+    y-axis "Taille (MB)" 0 --> 90
+    bar [1.58, 10.69, 11.58, 15.83, 42.71, 85.25]
+```
+
+### 5.5 Static INT8 (PTQ) Impact | Impact de la quantification INT8
+
+| Architecture | Size (`FP32 → INT8`) | Size Reduction | CPU Latency (`FP32 → INT8`) | Slowdown Factor | ROC-AUC Change |
+|---|---:|---:|---:|---:|---:|
+| **MobileNetV3-Small** | `11.58 → 1.58 MB` | **−86.4%** | `1.59 → 8.91 ms` | **5.60× slower** | `0.6677 → 0.4531` (**−0.2146**) |
+| **ResNet18** | `85.25 → 10.69 MB` | **−87.5%** | `7.70 → 128.52 ms` | **16.69× slower** | `0.6661 → 0.5640` (**−0.1021**) |
+
+### 5.6 Probability Audit (`MobileNetV3-Small INT8`) | Audit des probabilités
+
+Inspection of predicted `malignant` probabilities on the first `50` images per class in `data/test`:
+
+| Class (`n = 50 / class`) | Minimum (`p0`) | Median (`p50`) | Maximum (`p100`) |
+|---|---:|---:|---:|
+| **`benign`** | 0.4536 | **0.6556** | 0.8187 |
+| **`malignant`** | 0.4494 | **0.6556** | 0.7837 |
+
+> **Key Finding / Constat clé :** Both classes converge to the **exact same median (`0.6556`)**, proving that the INT8 collapse is caused by **quantization-induced signal loss** (Hardswish / SE blocks) rather than a simple decision threshold mismatch.
+
+---
+
+## 6. Project Visualizations | Visualisations du projet
+
+> *Note: Make sure the generated PNG files inside `checkpoints/` and `checkpoints/figures_raporu/` are committed to your repository so they render below.*
+
+### 6.1 Summary Figures (`checkpoints/figures_raporu/`)
+
+| ROC-AUC | Sensitivity vs Specificity | Size vs CPU Latency |
+|---|---|---|
+| ![ROC-AUC](checkpoints/figures_raporu/fig1_roc_auc.png) | ![Sensitivity vs Specificity](checkpoints/figures_raporu/fig2_sens_spec.png) | ![Size vs Latency](checkpoints/figures_raporu/fig3_boyut_gecikme.png) |
+
+### 6.2 Confusion Matrices (`checkpoints/`)
+
+| ResNet18 (FP32) | MobileNetV3-Small (FP32) | EfficientNet-B0 (FP32) |
+|---|---|---|
+| ![CM ResNet18 FP32](checkpoints/confusion_matrix_resnet18_resnet18.png) | ![CM MobileNetV3 FP32](checkpoints/confusion_matrix_mobilenet_v3_small_mobilenet_v3_small.png) | ![CM EfficientNet-B0](checkpoints/confusion_matrix_efficientnet_b0_efficientnet_b0.png) |
+
+| ResNet18 (INT8) | MobileNetV3-Small (INT8) | GoogLeNet (FP32) |
+|---|---|---|
+| ![CM ResNet18 INT8](checkpoints/confusion_matrix_resnet18_int8_resnet18.png) | ![CM MobileNetV3 INT8](checkpoints/confusion_matrix_mobilenet_v3_small_int8_mobilenet_v3_small.png) | ![CM GoogLeNet FP32](checkpoints/confusion_matrix_googlenet_googlenet.png) |
+
+### 6.3 Grad-CAM Explainability (`checkpoints/`)
+
+| Grad-CAM Benign | Grad-CAM Malignant | Grad-CAM ResNet18 |
+|---|---|---|
+| ![Grad-CAM Benign](checkpoints/gradcam_demo_benign.png) | ![Grad-CAM Malignant](checkpoints/gradcam_demo_malignant.png) | ![Grad-CAM ResNet18](checkpoints/gradcam_resnet18.png) |
+
+---
+
+## 7. Project Structure | Structure du projet
+
+```text
+MemeKanseriTespiti/
+│
+├── README.md                    # Documentation bilingue avec graphiques et tableaux
+├── requirements.txt             # Dépendances Python
+├── .gitignore                   # Règles d'exclusion Git
+│
+├── main.py                      # Pipeline CLI (prepare-split, train, export, quantize, eval, gradcam, benchmark)
+├── make_figures.py              # Génération des figures haute résolution
+├── app.py                       # Interface applicative
+├── scanner.py                   # Module de scan / inférence
+├── gesture_detection.py         # Détection gestuelle
+├── run_pipeline.ps1             # Automatisation PowerShell
+│
+├── src/                         # Modules internes (inférence, utilitaires)
+├── data/                        # Données train / val / test (exclues de Git)
+├── venv/                        # Environnement virtuel (exclu de Git)
+└── checkpoints/                 # Modèles (.pth/.onnx), matrices, JSON, figures Grad-CAM
+```
+
+---
+
+## 8. Installation & Execution | Installation et exécution
+
+```powershell
+# 1. Create and activate the virtual environment
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+# 3. Evaluate ONNX models on data/test
+python .\main.py eval --model checkpoints\mobilenet_v3_small.onnx --arch mobilenet_v3_small --threshold 0.36
+python .\main.py eval --model checkpoints\mobilenet_v3_small_int8.onnx --arch mobilenet_v3_small --threshold 0.36
+python .\main.py eval --model checkpoints\resnet18.onnx --arch resnet18 --threshold 0.50
+python .\main.py eval --model checkpoints\resnet18_int8.onnx --arch resnet18 --threshold 0.50
+python .\main.py eval --model checkpoints\efficientnet_b0.onnx --arch efficientnet_b0 --threshold 0.50
+python .\main.py eval --model checkpoints\googlenet.onnx --arch googlenet --threshold 0.50
+
+# 4. Generate figures
+python .\make_figures.py
+```
+
+---
+
+## 9. Research Scope and Limitations | Portée et limites de la recherche
+
+- **Academic Prototype Only:** This project is not a clinically validated medical device and must not be used for clinical diagnosis.
+- **Threshold Difference:** `MobileNetV3-Small` was evaluated with a threshold of `0.36`, whereas `ResNet18`, `EfficientNet-B0`, and `GoogLeNet` used `0.50`.
+- **INT8 PTQ Regression:** Static post-training quantization reduced model sizes by `86.4%`–`87.5%`, but degraded ROC-AUC and slowed CPU inference (`5.60×`–`16.69×`) due to Q/DQ overhead and Hardswish/SE sensitivity. **Quantization-Aware Training (QAT)** is recommended for future work.
+- **Hardware Scope:** Latency measurements reflect a single Windows CPU environment and do not generalize directly to ARM/NPU/GPU edge boards.
+
+---
+
+## 10. Author and Academic Context | Auteur et contexte académique
+
+| Information | Detail / Détail |
 |---|---|
-| `main.py` | Main CLI script (`prepare-split`, `train`, `export`, `quantize`, `eval`, `gradcam`, `benchmark`) |
-| `checkpoints/` | Saved PyTorch model weights (`.pth`) and Grad-CAM demo visualizations |
-| `*.onnx` | Exported FP32 and static INT8 PTQ ONNX models for CPU inference |
-| `eval_summary_*.json` | Detailed per-class evaluation metrics exported as JSON |
-| `confusion_matrix_*.png` | Confusion matrix plots for each evaluated model |
-| `requirements.txt` | Python dependencies |
-| `.gitignore` | Git exclusion rules |
-
-**Important:** The dataset directory (`data/`), the Python virtual environment (`venv/`), and large trained weight checkpoints (`.pth`) should be excluded from version control.
-
----
-
-## 4. Models | Modèles utilisés
-
-### English
-
-Four CNN architectures (six configurations total including INT8 quantized versions) are evaluated at an input resolution of `224 × 224` RGB:
-
-1. **ResNet18 (FP32 & INT8):** Residual CNN baseline with skip connections providing stable gradient flow and balanced classification performance.
-2. **MobileNetV3-Small (FP32 & INT8):** Lightweight architecture using depthwise separable convolutions, Squeeze-and-Excitation (SE) blocks, and Hardswish activations for Edge AI.
-3. **EfficientNet-B0 (FP32):** Compound-scaled lightweight CNN balancing depth, width, and resolution.
-4. **GoogLeNet (FP32):** Inception-v1 architecture utilizing parallel multi-scale convolutions.
-
-### Français
-
-Quatre architectures CNN (six configurations au total en incluant les versions quantifiées INT8) sont évaluées avec une résolution d'entrée de `224 × 224` pixels (RGB) :
-
-1. **ResNet18 (FP32 & INT8) :** modèle de référence résiduel avec connexions de saut (*skip connections*) offrant un apprentissage stable et des performances équilibrées.
-2. **MobileNetV3-Small (FP32 & INT8) :** architecture légère utilisant des convolutions séparables en profondeur, des blocs Squeeze-and-Excitation (SE) et l'activation Hardswish pour l'Edge AI.
-3. **EfficientNet-B0 (FP32) :** architecture légère utilisant la mise à l'échelle composée (*compound scaling*).
-4. **GoogLeNet (FP32) :** architecture Inception-v1 reposant sur des convolutions parallèles multi-échelles.
-
----
-
-## 5. Experimental Results | Résultats expérimentaux
-
-### English
-
-The following results were obtained on the independent `data/test` dataset (`N = 415`: 243 `benign`, 172 `malignant`) using ONNX Runtime on CPU:
-
-| Model | Mode | Threshold | Size (MB) | Latency (ms) | ROC-AUC | Accuracy | Sensitivity | Specificity | F1 (mal.) | Macro F1 |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| ResNet18 | FP32 | 0.50 | 85.25 | 7.70 | 0.6661 | 0.6096 | 0.6860 | 0.5556 | 0.5930 | 0.6090 |
-| MobileNetV3-Small | FP32 | 0.36 | 11.58 | 1.59 | 0.6677 | 0.5253 | 0.9302 | 0.2387 | 0.6190 | 0.4948 |
-| EfficientNet-B0 | FP32 | 0.50 | 15.83 | 5.55 | 0.6436 | 0.5904 | 0.6919 | 0.5185 | 0.5833 | 0.5902 |
-| ResNet18 | INT8 | 0.50 | 10.69 | 128.52 | 0.5640 | 0.5880 | 0.3721 | 0.7407 | 0.4281 | 0.5530 |
-| MobileNetV3-Small | INT8 | 0.36 | 1.58 | 8.91 | 0.4531 | 0.4145 | 1.0000 | 0.0000 | 0.5860 | 0.2930 |
-| GoogLeNet | FP32 | 0.50 | 42.71 | 7.43 | 0.4417 | 0.4145 | 1.0000 | 0.0000 | 0.5860 | 0.2930 |
-
-**Key Findings:**
-
-- **ResNet18 (FP32)** achieved the most balanced overall classification performance (0.6096 Accuracy, 0.6090 Macro F1, 0.6661 ROC-AUC).
-- **MobileNetV3-Small (FP32)** achieved the highest ROC-AUC (0.6677) and sensitivity (0.9302), while being **7.36× smaller** and **4.84× faster** than ResNet18 FP32.
-- **Static INT8 PTQ** drastically reduced file sizes (−86.4% for MobileNetV3-Small, −87.5% for ResNet18), but caused severe ROC-AUC degradation and CPU slowdowns (**5.60× slower** for MobileNetV3-Small, **16.69× slower** for ResNet18) due to activation loss and Q/DQ node overhead.
-- **Probability audit (MobileNetV3-Small INT8, n = 50/class):** both `benign` and `malignant` classes collapsed to the exact same median probability (`p50 = 0.6556`).
-
-### Français
-
-Les résultats suivants ont été obtenus sur le jeu de test indépendant `data/test` (`N = 415` : 243 `benign`, 172 `malignant`) avec ONNX Runtime sur CPU :
-
-| Modèle | Mode | Seuil | Taille (MB) | Latence (ms) | ROC-AUC | Accuracy | Sensibilité | Spécificité | F1 (mal.) | F1 macro |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| ResNet18 | FP32 | 0,50 | 85,25 | 7,70 | 0,6661 | 0,6096 | 0,6860 | 0,5556 | 0,5930 | 0,6090 |
-| MobileNetV3-Small | FP32 | 0,36 | 11,58 | 1,59 | 0,6677 | 0,5253 | 0,9302 | 0,2387 | 0,6190 | 0,4948 |
-| EfficientNet-B0 | FP32 | 0,50 | 15,83 | 5,55 | 0,6436 | 0,5904 | 0,6919 | 0,5185 | 0,5833 | 0,5902 |
-| ResNet18 | INT8 | 0,50 | 10,69 | 128,52 | 0,5640 | 0,5880 | 0,3721 | 0,7407 | 0,4281 | 0,5530 |
-| MobileNetV3-Small | INT8 | 0,36 | 1,58 | 8,91 | 0,4531 | 0,4145 | 1,0000 | 0,0000 | 0,5860 | 0,2930 |
-| GoogLeNet | FP32 | 0,50 | 42,71 | 7,43 | 0,4417 | 0,4145 | 1,0000 | 0,0000 | 0,5860 | 0,2930 |
-
-**Principaux constats :**
-
-- **ResNet18 (FP32)** offre le meilleur équilibre global (Accuracy 0,6096, F1 macro 0,6090, ROC-AUC 0,6661).
-- **MobileNetV3-Small (FP32)** obtient le meilleur ROC-AUC (0,6677) et la meilleure sensibilité (0,9302), tout en étant **7,36× plus léger** et **4,84× plus rapide** que ResNet18 FP32.
-- **La quantification statique INT8 (PTQ)** réduit fortement la taille des fichiers (−86,4 % pour MobileNetV3-Small, −87,5 % pour ResNet18), mais dégrade fortement le ROC-AUC et ralentit l'inférence CPU (**5,60× plus lent** pour MobileNetV3-Small, **16,69× plus lent** pour ResNet18).
-- **Audit des probabilités (MobileNetV3-Small INT8, n = 50/classe) :** les classes `benign` et `malignant` partagent exactement la même médiane de probabilité (`p50 = 0,6556`).
-
----
-
-## 6. Technologies | Technologies utilisées
-
-### English
-
-The project uses the following technologies and libraries:
-
-- Python 3.14
-- PyTorch & Torchvision
-- ONNX & ONNX Runtime (CPU Execution Provider)
-- OpenCV (`cv2`)
-- NumPy
-- Scikit-learn
-- Matplotlib
-
-### Français
-
-Le projet repose sur les technologies et bibliothèques suivantes :
-
-- Python 3.14
-- PyTorch et Torchvision
-- ONNX et ONNX Runtime (CPU Execution Provider)
-- OpenCV (`cv2`)
-- NumPy
-- Scikit-learn
-- Matplotlib
-
----
-
-## 7. Installation | Installation
-
-### English
-
-**Step 1 — Create a virtual environment**
-
-```bash
-python -m venv venv
-```
-
-**Step 2 — Activate the environment on Windows PowerShell**
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-**Step 3 — Install the required dependencies**
-
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### Français
-
-**Étape 1 — Créer un environnement virtuel**
-
-```bash
-python -m venv venv
-```
-
-**Étape 2 — Activer l'environnement sous Windows PowerShell**
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-**Étape 3 — Installer les dépendances nécessaires**
-
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
----
-
-## 8. Execution | Exécution du projet
-
-### English
-
-All pipeline stages are managed through `main.py`.
-
-**Train a model (default: warmup 5 epochs, finetune 20 epochs, batch size 16, seed 42):**
-
-```bash
-python .\main.py train
-```
-
-**Export PyTorch checkpoint to FP32 ONNX:**
-
-```bash
-python .\main.py export
-```
-
-**Quantize FP32 ONNX model to static INT8 (PTQ):**
-
-```bash
-python .\main.py quantize
-```
-
-**Evaluate ONNX models on `data/test`:**
-
-```bash
-python .\main.py eval
-```
-
-**Generate Grad-CAM visualizations:**
-
-```bash
-python .\main.py gradcam
-```
-
-**Run latency benchmarking:**
-
-```bash
-python .\main.py benchmark
-```
-
-### Français
-
-Toutes les étapes du pipeline sont pilotées depuis `main.py`.
-
-**Entraîner un modèle (par défaut : warmup 5 époques, finetune 20 époques, batch size 16, seed 42) :**
-
-```bash
-python .\main.py train
-```
-
-**Exporter un modèle PyTorch vers ONNX FP32 :**
-
-```bash
-python .\main.py export
-```
-
-**Quantifier un modèle ONNX FP32 en INT8 statique (PTQ) :**
-
-```bash
-python .\main.py quantize
-```
-
-**Évaluer les modèles ONNX sur `data/test` :**
-
-```bash
-python .\main.py eval
-```
-
-**Générer les visualisations Grad-CAM :**
-
-```bash
-python .\main.py gradcam
-```
-
-**Lancer le benchmark de latence CPU :**
-
-```bash
-python .\main.py benchmark
-```
-
----
-
-## 9. Evaluation Metrics | Métriques d'évaluation
-
-### English
-
-The models are evaluated using the following metrics:
-
-- ROC-AUC (threshold-independent discrimination)
-- Accuracy
-- Precision
-- Recall / Sensitivity (`malignant` recall)
-- Specificity (`benign` recall)
-- F1-score (`malignant`) and Macro F1-score
-- Confusion Matrix
-- Model Storage Size (MB)
-- Single-image CPU Inference Latency (ms)
-
-### Français
-
-Les modèles sont évalués à l'aide des métriques suivantes :
-
-- ROC-AUC (pouvoir discriminant indépendant du seuil)
-- Exactitude (Accuracy)
-- Précision (Precision)
-- Rappel / Sensibilité (Recall `malignant`)
-- Spécificité (Recall `benign`)
-- Score F1 (`malignant`) et Score F1 macro
-- Matrice de confusion
-- Taille de stockage du modèle (MB)
-- Latence d'inférence CPU par image (ms)
-
----
-
-## 10. Research Scope and Limitations | Portée et limites de la recherche
-
-### English
-
-This project is an academic benchmark for deep learning and Edge AI inference. It is **not** a clinically validated medical device and must **not** be used for diagnostic decisions.
-
-- **Threshold differences:** `MobileNetV3-Small` (FP32 and INT8) was evaluated at threshold `0.36`, whereas `ResNet18`, `EfficientNet-B0`, and `GoogLeNet` were evaluated at threshold `0.50`.
-- **Quantization degradation:** Static INT8 PTQ degraded accuracy and increased CPU latency on the tested Windows environment. Quantization-Aware Training (QAT) or mixed-precision quantization is recommended for future work.
-- **Hardware dependency:** Latency measurements reflect a single Windows CPU environment and may differ on ARM, NPU, or GPU edge hardware.
-- **Grad-CAM:** Heatmaps are qualitative interpretability outputs and do not replace clinically validated lesion segmentation.
-
-### Français
-
-Ce projet constitue un benchmark académique en Deep Learning et inférence Edge AI. Il ne s'agit **pas** d'un dispositif médical validé cliniquement et il ne doit **pas** être utilisé pour des décisions diagnostiques.
-
-- **Différence de seuils :** `MobileNetV3-Small` (FP32 et INT8) a été évalué avec un seuil de `0,36`, tandis que `ResNet18`, `EfficientNet-B0` et `GoogLeNet` ont été évalués avec un seuil de `0,50`.
-- **Dégradation INT8 :** la quantification statique PTQ a dégradé le pouvoir discriminant et augmenté la latence CPU sur l'environnement Windows testé. Le QAT (*Quantization-Aware Training*) ou la précision mixte sont recommandés pour les travaux futurs.
-- **Dépendance matérielle :** les temps d'inférence reflètent uniquement l'environnement CPU Windows testé et peuvent varier sur des plateformes ARM, NPU ou GPU embarquées.
-- **Grad-CAM :** les cartes thermiques fournissent une interprétation qualitative et ne remplacent pas une segmentation clinique validée.
-
----
-
-## 11. Author and Academic Context | Auteur et contexte académique
-
-**Author:** Zakaria Kalile Mahamat (Student No: `259120696`)  
-**Advisor:** Doç. Dr. Özkan İnik  
-**University:** Tokat Gaziosmanpaşa University  
-**Faculty:** Faculty of Engineering and Architecture  
-**Program:** Computer Engineering (M.Sc.)  
-**Location & Date:** Tokat, Türkiye — December 2026
-
-**Auteur :** Zakaria Kalile Mahamat (N° étudiant : `259120696`)  
-**Directeur / Enseignant :** Doç. Dr. Özkan İnik  
-**Université :** Tokat Gaziosmanpaşa Üniversitesi  
-**Faculté :** Faculté d'Ingénierie et d'Architecture  
-**Programme :** Génie informatique (Master)  
-**Lieu et date :** Tokat, Turquie — Décembre 2026
-
----
-
-**Academic Project | Projet académique**
-
-**Breast Cancer Detection Using Deep Learning and ONNX**
-
-Tokat Gaziosmanpaşa University  
-Department of Computer Engineering  
-Academic Year 2026–2027
+| **Author / Auteur** | ZAKARIA Kalile Mahamat (`259120696`) |
+| **Advisor / Directeur** | Doç. Dr. Özkan İnik |
+| **University / Université** | Tokat Gaziosmanpaşa Üniversitesi |
+| **Department / Département** | Computer Engineering (M.Sc. / Master) |
+| **Location & Date** | Tokat, Türkiye — December 2026 |

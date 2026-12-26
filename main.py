@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 import random
 import shutil
+
 import cv2
+import matplotlib.pyplot as plt
 import numpy as np
 import onnxruntime as ort
 from onnxruntime.quantization import (
@@ -13,7 +15,14 @@ from onnxruntime.quantization import (
     quantize_dynamic,
     quantize_static,
 )
-from sklearn.metrics import classification_report, f1_score, recall_score, roc_auc_score
+from sklearn.metrics import (
+    ConfusionMatrixDisplay,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    recall_score,
+    roc_auc_score,
+)
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -31,7 +40,9 @@ IMG_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 
 class FolderCalibrationReader(CalibrationDataReader):
-    """Fournit des images réelles (sans labels) pour calibrer la quantification statique INT8."""
+    """Provides unlabeled real images to calibrate INT8 static quantization.
+    Fournit des images réelles (sans labels) pour calibrer la quantification statique INT8.
+    """
 
     def __init__(self, img_paths: list[Path], input_name: str, img_size: int = 224) -> None:
         self.input_name = input_name
@@ -54,7 +65,9 @@ def set_seed(seed: int) -> None:
 
 
 def set_trainable_phase(model: nn.Module, arch: str, phase: str) -> None:
-    """phase='warmup' : entraîne uniquement la tête ; phase='finetune' : dégèle les blocs profonds."""
+    """phase='warmup': trains only the classification head; phase='finetune': unfreezes deep blocks.
+    phase='warmup' : entraîne uniquement la tête ; phase='finetune' : dégèle les blocs profonds.
+    """
     arch = arch.lower()
     for p in model.parameters():
         p.requires_grad = False
@@ -103,7 +116,9 @@ def find_best_threshold(
     pos_idx: int,
     min_recall: float = 0.65,
 ) -> tuple[float, float, float]:
-    """Recherche un seuil maximisant le F1 tout en ciblant un rappel minimum sur la classe positive."""
+    """Finds a threshold maximizing F1 while targeting a minimum recall on the positive class.
+    Recherche un seuil maximisant le F1 tout en ciblant un rappel minimum sur la classe positive.
+    """
     y_bin = (y_true == pos_idx).astype(int)
     best_th = 0.5
     best_f1 = -1.0
@@ -130,6 +145,66 @@ def find_best_threshold(
                 best_th = float(th)
 
     return best_th, best_rec, best_f1
+
+
+def save_confusion_matrix_artifacts(
+    y_true: list[int],
+    y_pred: list[int],
+    class_names: list[str],
+    output_dir: Path,
+    model_tag: str,
+    threshold: float,
+    roc_auc: float,
+) -> tuple[Path, Path]:
+    """Generates and saves raw/normalized confusion matrices (300 DPI) and a JSON summary.
+    Génère et sauvegarde la matrice de confusion (brute + normalisée, 300 DPI) et un résumé JSON.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    y_true_arr = np.array(y_true)
+    y_pred_arr = np.array(y_pred)
+    labels_idx = list(range(len(class_names)))
+
+    cm = confusion_matrix(y_true_arr, y_pred_arr, labels=labels_idx)
+    cm_norm = confusion_matrix(y_true_arr, y_pred_arr, labels=labels_idx, normalize="true")
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.8), dpi=300)
+
+    disp_raw = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=class_names)
+    disp_raw.plot(ax=axes[0], cmap="Blues", colorbar=False, values_format="d")
+    axes[0].set_title(f"Counts / Effectifs (threshold={threshold:.2f})")
+
+    disp_norm = ConfusionMatrixDisplay(confusion_matrix=cm_norm, display_labels=class_names)
+    disp_norm.plot(ax=axes[1], cmap="Blues", colorbar=False, values_format=".2f")
+    axes[1].set_title("Row-Normalized Recall / Rappel normalisé")
+
+    fig.suptitle(
+        f"CBIS-DDSM Test Confusion Matrix — {model_tag} (AUC={roc_auc:.4f})",
+        fontsize=12,
+        fontweight="bold",
+    )
+    fig.tight_layout()
+
+    fig_path = output_dir / f"confusion_matrix_{model_tag}.png"
+    fig.savefig(fig_path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+    tn, fp, fn, tp = cm.ravel() if cm.size == 4 else (0, 0, 0, 0)
+    summary = {
+        "model_tag": model_tag,
+        "threshold": float(threshold),
+        "roc_auc": float(roc_auc),
+        "support_total": int(cm.sum()),
+        "confusion_matrix": cm.tolist(),
+        "tn": int(tn),
+        "fp": int(fp),
+        "fn": int(fn),
+        "tp": int(tp),
+        "sensitivity_recall_positive": float(tp / (tp + fn)) if (tp + fn) > 0 else 0.0,
+        "specificity_negative": float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0,
+    }
+    json_path = output_dir / f"eval_summary_{model_tag}.json"
+    json_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return fig_path, json_path
 
 
 def eval_onnx_on_test(
@@ -173,6 +248,7 @@ def eval_onnx_on_test(
     auc = float(roc_auc_score(y_bin, y_prob_pos)) if len(set(y_bin)) > 1 else 0.5
     mean_lat = float(np.mean(latencies)) if latencies else 0.0
 
+    # Includes associated .onnx.data file size to reflect actual FP32 footprint
     # Inclut la taille d'un éventuel fichier .onnx.data associé pour refléter l'empreinte FP32 réelle
     total_bytes = onnx_path.stat().st_size if onnx_path.exists() else 0
     ext_data = Path(f"{onnx_path}.data")
@@ -194,14 +270,16 @@ def eval_onnx_on_test(
 
 
 def cmd_prepare_split(args: argparse.Namespace) -> None:
-    """Crée data/val (par défaut 15% de data/train) si data/val n'existe pas encore."""
+    """Creates data/val (default 15% of data/train) if data/val does not exist yet.
+    Crée data/val (par défaut 15% de data/train) si data/val n'existe pas encore.
+    """
     set_seed(args.seed)
     data_dir = Path("data")
     train_dir = data_dir / "train"
     val_dir = data_dir / "val"
 
     if val_dir.exists() and any(val_dir.rglob("*")):
-        print("Le dossier data/val existe déjà et n'est pas vide. Aucune modification effectuée.")
+        print("data/val already exists and is not empty. No changes made. / Le dossier data/val existe déjà et n'est pas vide. Aucune modification effectuée.")
         return
 
     moved_total = 0
@@ -217,7 +295,7 @@ def cmd_prepare_split(args: argparse.Namespace) -> None:
             shutil.move(str(f), str(target_class_dir / f.name))
             moved_total += 1
 
-    print(f"Split de validation créé dans data/val ({moved_total} images déplacées depuis data/train).")
+    print(f"Validation split created in data/val ({moved_total} images moved). / Split de validation créé dans data/val ({moved_total} images déplacées depuis data/train).")
 
 
 def cmd_train(args: argparse.Namespace) -> None:
@@ -230,6 +308,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     val_dir = Path("data/val")
     if not val_dir.exists():
         raise FileNotFoundError(
+            "data/val not found. Run first: python main.py prepare-split / "
             "Dossier data/val introuvable. Lancez d'abord : python main.py prepare-split"
         )
 
@@ -329,7 +408,7 @@ def cmd_train(args: argparse.Namespace) -> None:
         ),
         encoding="utf-8",
     )
-    print(f"Checkpoint enregistré : {ckpt_path} (seuil calibré = {best_th:.2f})")
+    print(f"Checkpoint saved / Checkpoint enregistré : {ckpt_path} (calibrated threshold / seuil calibré = {best_th:.2f})")
 
 
 def cmd_export(args: argparse.Namespace) -> None:
@@ -354,14 +433,16 @@ def cmd_export(args: argparse.Namespace) -> None:
         input_names=["input"],
         output_names=["logits"],
     )
-    print(f"Modèle ONNX autonome exporté : {out_onnx}")
+    print(f"Standalone ONNX exported / Modèle ONNX autonome exporté : {out_onnx}")
 
 
 def cmd_quantize(args: argparse.Namespace) -> None:
-    """Quantifie un modèle ONNX FP32 vers INT8 (QOperator si possible, sinon dynamique)."""
+    """Quantizes an FP32 ONNX model to INT8 (QOperator if supported, otherwise dynamic).
+    Quantifie un modèle ONNX FP32 vers INT8 (QOperator si possible, sinon dynamique).
+    """
     fp32_path = Path(args.model)
     if not fp32_path.exists():
-        raise FileNotFoundError(f"Modèle ONNX introuvable : {fp32_path}")
+        raise FileNotFoundError(f"ONNX model not found / Modèle ONNX introuvable : {fp32_path}")
 
     out_int8 = Path(args.output) if args.output else fp32_path.with_name(f"{fp32_path.stem}_int8.onnx")
     out_int8.parent.mkdir(parents=True, exist_ok=True)
@@ -387,7 +468,7 @@ def cmd_quantize(args: argparse.Namespace) -> None:
             activation_type=QuantType.QInt8,
         )
     except Exception as exc:
-        print(f"[INFO] Quantification statique QOperator indisponible ({exc}) -> repli sur quantification dynamique INT8.")
+        print(f"[INFO] Static QOperator quantization unavailable ({exc}) -> falling back to dynamic INT8 / repli sur quantification dynamique INT8.")
         mode_used = "dynamic_int8"
         quantize_dynamic(
             model_input=str(fp32_path),
@@ -398,8 +479,8 @@ def cmd_quantize(args: argparse.Namespace) -> None:
     fp32_bytes = fp32_path.stat().st_size + (Path(f"{fp32_path}.data").stat().st_size if Path(f"{fp32_path}.data").exists() else 0)
     fp32_mb = fp32_bytes / (1024 * 1024)
     int8_mb = out_int8.stat().st_size / (1024 * 1024)
-    print(f"Quantification ({mode_used}) terminée : {out_int8}")
-    print(f"Taille FP32 : {fp32_mb:.2f} Mo -> Taille INT8 : {int8_mb:.2f} Mo")
+    print(f"Quantization ({mode_used}) complete / terminée : {out_int8}")
+    print(f"FP32 Size / Taille FP32 : {fp32_mb:.2f} MB -> INT8 Size / Taille INT8 : {int8_mb:.2f} MB")
 
 
 def cmd_eval(args: argparse.Namespace) -> None:
@@ -413,7 +494,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
         else:
             threshold = 0.5
 
-    print(f"Évaluation sur data/test avec seuil ({args.positive_class}) = {threshold:.2f}")
+    print(f"Evaluating on data/test / Évaluation sur data/test (threshold/seuil {args.positive_class} = {threshold:.2f})")
     metrics = eval_onnx_on_test(
         Path(args.model),
         arch=args.arch,
@@ -432,18 +513,32 @@ def cmd_eval(args: argparse.Namespace) -> None:
     )
     print(
         f"ROC-AUC ({args.positive_class}) : {metrics['roc_auc']:.4f} | "
-        f"Latence : {metrics['latency_ms']:.2f} ms | Taille : {metrics['size_mb']:.2f} Mo"
+        f"Latency / Latence : {metrics['latency_ms']:.2f} ms | Size / Taille : {metrics['size_mb']:.2f} MB"
     )
+
+    if metrics["y_true"]:
+        model_tag = f"{Path(args.model).stem}_{args.arch}"
+        fig_path, json_path = save_confusion_matrix_artifacts(
+            y_true=metrics["y_true"],
+            y_pred=metrics["y_pred"],
+            class_names=metrics["class_names"],
+            output_dir=Path("checkpoints"),
+            model_tag=model_tag,
+            threshold=threshold,
+            roc_auc=metrics["roc_auc"],
+        )
+        print(f"Confusion matrix saved / Matrice de confusion enregistrée : {fig_path}")
+        print(f"Evaluation summary saved / Résumé JSON enregistré : {json_path}")
 
 
 def cmd_gradcam(args: argparse.Namespace) -> None:
     img_path = Path(args.image)
     if not img_path.exists():
-        raise FileNotFoundError(f"Image introuvable : {img_path}")
+        raise FileNotFoundError(f"Image not found / Image introuvable : {img_path}")
 
     frame = cv2.imread(str(img_path))
     if frame is None:
-        raise RuntimeError(f"Impossible de lire l'image : {img_path}")
+        raise RuntimeError(f"Unable to read image / Impossible de lire l'image : {img_path}")
 
     clf = EdgeClassifier(
         Path(args.model),
@@ -453,20 +548,22 @@ def cmd_gradcam(args: argparse.Namespace) -> None:
         positive_class=args.positive_class,
     )
     res = clf.predict_frame(frame, with_gradcam=True)
-    print(f"Prédiction : {res['label']} | Confiance : {float(res['confidence']) * 100:.2f}%")
+    print(f"Prediction / Prédiction : {res['label']} | Confidence / Confiance : {float(res['confidence']) * 100:.2f}%")
 
     if res["gradcam_bgr"] is None:
-        print("Grad-CAM indisponible : fournissez un fichier .pth ou placez le .pth correspondant à côté du .onnx.")
+        print("Grad-CAM unavailable: provide a .pth file or place the matching .pth next to the .onnx. / Grad-CAM indisponible : fournissez un fichier .pth ou placez le .pth correspondant à côté du .onnx.")
         return
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out_path), res["gradcam_bgr"])
-    print(f"Carte Grad-CAM enregistrée : {out_path}")
+    print(f"Grad-CAM heatmap saved / Carte Grad-CAM enregistrée : {out_path}")
 
 
 def cmd_benchmark(args: argparse.Namespace) -> None:
-    """Exécute train -> export -> (optionnel INT8) -> eval sur une liste d'architectures."""
+    """Runs train -> export -> (optional INT8) -> eval over a list of architectures.
+    Exécute train -> export -> (optionnel INT8) -> eval sur une liste d'architectures.
+    """
     ckpt_dir = Path("checkpoints")
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     summary = []
@@ -498,6 +595,16 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             th = float(meta.get("best_threshold", 0.5))
 
         fp32_m = eval_onnx_on_test(onnx_path, arch, args.img_size, th, args.positive_class)
+        if fp32_m["y_true"]:
+            save_confusion_matrix_artifacts(
+                y_true=fp32_m["y_true"],
+                y_pred=fp32_m["y_pred"],
+                class_names=fp32_m["class_names"],
+                output_dir=ckpt_dir,
+                model_tag=f"{arch}_fp32",
+                threshold=th,
+                roc_auc=fp32_m["roc_auc"],
+            )
         summary.append({
             "arch": arch,
             "precision_mode": "FP32",
@@ -520,6 +627,16 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
                 seed=args.seed,
             ))
             int8_m = eval_onnx_on_test(int8_path, arch, args.img_size, th, args.positive_class)
+            if int8_m["y_true"]:
+                save_confusion_matrix_artifacts(
+                    y_true=int8_m["y_true"],
+                    y_pred=int8_m["y_pred"],
+                    class_names=int8_m["class_names"],
+                    output_dir=ckpt_dir,
+                    model_tag=f"{arch}_int8",
+                    threshold=th,
+                    roc_auc=int8_m["roc_auc"],
+                )
             summary.append({
                 "arch": arch,
                 "precision_mode": "INT8",
@@ -543,26 +660,26 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             lines.append(",".join(str(row[h]) for h in headers))
         report_csv.write_text("\n".join(lines), encoding="utf-8")
 
-    print("\n==================== RÉSUMÉ COMPARATIF ====================")
+    print(f"\n==================== COMPARATIVE SUMMARY / RÉSUMÉ COMPARATIF ====================")
     for row in summary:
         print(
-            f"{row['arch']:20s} | {row['precision_mode']:4s} | {row['size_mb']:6.2f} Mo | "
+            f"{row['arch']:20s} | {row['precision_mode']:4s} | {row['size_mb']:6.2f} MB | "
             f"acc={row['accuracy']:.4f} | recall={row['recall_pos']:.4f} | "
             f"f1={row['f1_pos']:.4f} | auc={row['roc_auc']:.4f} | lat={row['latency_ms']:.2f} ms"
         )
-    print(f"\nRapports enregistrés : {report_json} et {report_csv}")
+    print(f"\nReports saved / Rapports enregistrés : {report_json} and/et {report_csv}")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Pipeline CLI Imagerie Médicale Edge AI")
+    parser = argparse.ArgumentParser(description="Medical Imaging Edge AI CLI Pipeline / Pipeline CLI Imagerie Médicale Edge AI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_split = sub.add_parser("prepare-split", help="Crée data/val depuis data/train")
+    p_split = sub.add_parser("prepare-split", help="Create data/val from data/train / Crée data/val depuis data/train")
     p_split.add_argument("--val-ratio", type=float, default=0.15)
     p_split.add_argument("--seed", type=int, default=42)
     p_split.set_defaults(func=cmd_prepare_split)
 
-    p_train = sub.add_parser("train", help="Entraîne un modèle en 2 phases avec validation et calibration du seuil")
+    p_train = sub.add_parser("train", help="2-phase training with threshold calibration / Entraînement 2 phases avec calibration")
     p_train.add_argument(
         "--arch",
         default="efficientnet_b0",
@@ -579,13 +696,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--seed", type=int, default=42)
     p_train.set_defaults(func=cmd_train)
 
-    p_exp = sub.add_parser("export", help="Exporte un checkpoint .pth vers .onnx")
+    p_exp = sub.add_parser("export", help="Export .pth checkpoint to .onnx / Exporte un checkpoint .pth vers .onnx")
     p_exp.add_argument("--checkpoint", required=True)
     p_exp.add_argument("--arch", default="efficientnet_b0")
     p_exp.add_argument("--img-size", type=int, default=224)
     p_exp.set_defaults(func=cmd_export)
 
-    p_quant = sub.add_parser("quantize", help="Quantifie un modèle ONNX FP32 vers INT8")
+    p_quant = sub.add_parser("quantize", help="Quantize ONNX FP32 to INT8 / Quantifie un modèle ONNX FP32 vers INT8")
     p_quant.add_argument("--model", required=True)
     p_quant.add_argument("--output", default=None)
     p_quant.add_argument("--img-size", type=int, default=224)
@@ -593,7 +710,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_quant.add_argument("--seed", type=int, default=42)
     p_quant.set_defaults(func=cmd_quantize)
 
-    p_eval = sub.add_parser("eval", help="Évalue un modèle .onnx ou .pth sur data/test")
+    p_eval = sub.add_parser("eval", help="Evaluate .onnx or .pth on data/test / Évalue un modèle sur data/test")
     p_eval.add_argument("--model", required=True)
     p_eval.add_argument("--arch", default="efficientnet_b0")
     p_eval.add_argument("--img-size", type=int, default=224)
@@ -601,7 +718,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--threshold", type=float, default=None)
     p_eval.set_defaults(func=cmd_eval)
 
-    p_cam = sub.add_parser("gradcam", help="Génère une carte Grad-CAM sur une image")
+    p_cam = sub.add_parser("gradcam", help="Generate Grad-CAM heatmap / Génère une carte Grad-CAM")
     p_cam.add_argument("--model", required=True)
     p_cam.add_argument("--image", required=True)
     p_cam.add_argument("--arch", default="efficientnet_b0")
@@ -611,7 +728,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cam.add_argument("--output", default="checkpoints/gradcam_out.png")
     p_cam.set_defaults(func=cmd_gradcam)
 
-    p_bench = sub.add_parser("benchmark", help="Compare plusieurs architectures (FP32 et optionnellement INT8)")
+    p_bench = sub.add_parser("benchmark", help="Benchmark multiple architectures / Compare plusieurs architectures")
     p_bench.add_argument(
         "--archs",
         nargs="+",

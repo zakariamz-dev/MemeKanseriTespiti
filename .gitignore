@@ -1,2 +1,8 @@
 # Created by venv; see https://docs.python.org/3/library/venv.html
 *
+
+# Keep evaluation charts and confusion matrices on GitHub
+!checkpoints/
+!checkpoints/figures_raporu/
+!checkpoints/figures_raporu/*.png
+!checkpoints/confusion_matrix_*.png
